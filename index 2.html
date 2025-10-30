@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>To-Do Manager with Reliable Alarms</title>
+<style>
+  /* Simple reset */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    background: linear-gradient(180deg,#eef6fc 0%, #f3f7fb 100%);
+    color: #222;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:100vh;
+    padding:1rem;
+  }
+
+  main {
+    width: 100%;
+    max-width: 640px;
+    background: #ffffff;
+    border-radius: 14px;
+    padding: 1.75rem;
+    box-shadow: 0 10px 30px rgba(15,30,60,0.08);
+    display:flex;
+    flex-direction:column;
+    gap: 1rem;
+  }
+
+  h1 { text-align:center; font-size:1.5rem; color:#0b2447; }
+
+  form {
+    display:grid;
+    gap:0.6rem;
+  }
+
+  label { font-weight:600; display:block; margin-bottom:0.25rem; font-size:0.92rem; color:#223; }
+  input[type="text"], input[type="date"], input[type="time"], select, input[type="search"] {
+    width:100%;
+    padding:0.7rem;
+    border-radius:10px;
+    border:1px solid #dbe7f2;
+    font-size:0.98rem;
+    background:#fafcff;
+  }
+
+  .row {
+    display:flex;
+    gap:0.6rem;
+  }
+
+  .row > * { flex:1; }
+
+  button, .btn {
+    padding:0.7rem 0.9rem;
+    border-radius:10px;
+    font-weight:600;
+    font-size:0.95rem;
+  }
+
+  button.primary {
+    background:#0b7cff; color:white; border:none;
+  }
+
+  button.ghost {
+    background:transparent; border:1px solid #dbe7f2; color:#0b2447;
+  }
+
+  .controls {
+    display:flex;
+    gap:0.5rem;
+    align-items:center;
+    flex-wrap:wrap;
+  }
+
+  .filters {
+    display:flex;
+    gap:0.5rem;
+  }
+
+  .filters button {
+    background:#f0f6ff; border:1px solid #dbe7f2; color:#0b2447;
+    padding:0.55rem 0.7rem; border-radius:10px;
+  }
+  .filters button.active { background:#0b7cff; color:#fff; border-color:#0b7cff; }
+
+  .clear-completed { margin-left:auto; background:#ff4d4d; color:white; border:none; padding:0.55rem 0.7rem; border-radius:10px; }
+
+  ul { list-style:none; display:grid; gap:0.8rem; padding:0; margin:0; }
+
+  li {
+    background: linear-gradient(180deg,#ffffff, #fbfdff);
+    border:1px solid #e5eefb;
+    border-radius:12px;
+    padding:0.9rem;
+    box-shadow: 0 6px 18px rgba(11,36,71,0.04);
+    display:flex;
+    flex-direction:column;
+    gap:0.5rem;
+  }
+
+  .task-top {
+    display:flex;
+    justify-content:space-between;
+    gap:0.6rem;
+    align-items:center;
+  }
+
+  .title {
+    font-weight:700;
+    font-size:1rem;
+    color:#0b2447;
+    word-break:break-word;
+  }
+
+  .meta { color:#5b6b7a; font-size:0.86rem; }
+
+  .task-actions { display:flex; gap:0.45rem; align-items:center; }
+
+  .task-actions button { padding:0.45rem 0.6rem; border-radius:8px; font-size:0.88rem; border:1px solid #dbe7f2; background:white; cursor:pointer; }
+
+  .completed .title { text-decoration:line-through; color:#7a8a98; font-weight:600; }
+  .completed { opacity:0.9; }
+
+  .edit-input { width:100%; padding:0.6rem; border-radius:8px; border:1px solid #dbe7f2; }
+
+  .alarm-bar { display:flex; gap:0.5rem; align-items:center; justify-content:space-between; }
+
+  .ringing {
+    background:#fff6e6; border:1px solid #ffdd99; padding:0.5rem 0.75rem; border-radius:8px; color:#8a4b00; font-weight:700;
+  }
+
+  .enable-sound {
+    display:flex;
+    gap:0.5rem;
+    align-items:center;
+    justify-content:center;
+    padding:0.6rem;
+    border-radius:10px;
+    border:1px dashed #cbe3ff;
+    background:#f8fbff;
+    color:#0b2447;
+    cursor:pointer;
+  }
+
+  @media (max-width:520px) {
+    .row { flex-direction:column; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>To-Do Manager — with Alarms</h1>
+
+  <!-- Sound enable notice (must click to unlock AudioContext) -->
+  <div id="soundRow" class="enable-sound" role="region" aria-live="polite" tabindex="0">
+    <div style="flex:1; text-align:left;">
+      🔔 Click here (or anywhere) to enable sound for alarms — required by browser autoplay policies.
+    </div>
+    <button id="enableSoundBtn" class="primary">Enable Sound</button>
+  </div>
+
+  <!-- Task Form -->
+  <form id="taskForm" aria-label="Add new task">
+    <div>
+      <label for="title">Task Title *</label>
+      <input id="title" type="text" required placeholder="Title (required)" />
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="category">Category (optional)</label>
+        <input id="category" type="text" placeholder="Work, Home, etc." />
+      </div>
+      <div>
+        <label for="ringtone">Ringtone</label>
+        <select id="ringtone">
+          <option value="tone1">Tone 1 — Beep</option>
+          <option value="tone2">Tone 2 — Bell</option>
+          <option value="tone3">Tone 3 — Digital</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="due">Due Date (optional)</label>
+        <input id="due" type="date" />
+      </div>
+      <div>
+        <label for="time">Due Time (optional)</label>
+        <input id="time" type="time" />
+      </div>
+    </div>
+
+    <div style="display:flex; gap:0.6rem;">
+      <button type="submit" class="primary">Add Task</button>
+      <button type="button" id="addNowBtn" class="ghost" title="Set due time to now">Add with Now</button>
+    </div>
+  </form>
+
+  <!-- Controls -->
+  <div class="controls">
+    <div class="filters" role="group" aria-label="Filters">
+      <button type="button" data-filter="all" class="filter active">All</button>
+      <button type="button" data-filter="active" class="filter">Active</button>
+      <button type="button" data-filter="completed" class="filter">Completed</button>
+    </div>
+
+    <input id="search" type="search" placeholder="Search title or category..." aria-label="Search tasks" />
+
+    <button id="clearCompleted" class="clear-completed">Clear Completed</button>
+  </div>
+
+  <!-- Task list -->
+  <ul id="taskList" aria-live="polite"></ul>
+
+  <!-- Visible stop button when alarm ringing -->
+  <div id="alarmControls" style="display:none; gap:0.6rem; align-items:center;">
+    <div id="currentlyRinging" class="ringing" aria-live="assertive"></div>
+    <div style="margin-left:auto;">
+      <button id="stopAlarmBtn" class="primary">Stop Alarm</button>
+    </div>
+  </div>
+</main>
+
+<script>
+/*
+  Single-file To-Do Manager with reliable alarms.
+  - Uses WebAudio oscillator ringtones (no external files).
+  - Requires one user interaction to resume AudioContext (browser autoplay).
+  - Checks alarms every 1 second and triggers when now >= taskDueDateTime.
+  - Preserves localStorage data format; adds optional keys: time, ringtone, alarmed.
+*/
+
+/* ---------------------------
+   Storage & DOM references
+   --------------------------- */
+const LS_KEY = 'tasks';
+const form = document.getElementById('taskForm');
+const titleInput = document.getElementById('title');
+const categoryInput = document.getElementById('category');
+const dueInput = document.getElementById('due');
+const timeInput = document.getElementById('time');
+const ringtoneSelect = document.getElementById('ringtone');
+const taskList = document.getElementById('taskList');
+const filters = document.querySelectorAll('.filter');
+const searchInput = document.getElementById('search');
+const clearCompletedBtn = document.getElementById('clearCompleted');
+const enableSoundBtn = document.getElementById('enableSoundBtn');
+const soundRow = document.getElementById('soundRow');
+const addNowBtn = document.getElementById('addNowBtn');
+const alarmControls = document.getElementById('alarmControls');
+const currentlyRinging = document.getElementById('currentlyRinging');
+const stopAlarmBtn = document.getElementById('stopAlarmBtn');
+
+let tasks = JSON.parse(localStorage.getItem(LS_KEY) || '[]');
+let currentFilter = 'all';
+
+/* ---------------------------
+   Audio (WebAudio) setup
+   --------------------------- */
+let audioCtx = null;
+let audioUnlocked = false;
+let activeOscillator = null;
+let activeGain = null;
+
+/**
+ * Initialize AudioContext on first user interaction.
+ * This must be called from a user gesture.
+ */
+function initAudioIfNeeded() {
+  if (audioCtx) return;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  } catch (e) {
+    console.warn('WebAudio not supported', e);
+    return;
+  }
+  // resume if suspended
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(()=>{});
+  }
+  audioUnlocked = true;
+}
+
+/**
+ * Play a ringtone by id using oscillator + gain.
+ * Returns a function to stop the sound.
+ */
+function playRingtone(ringtoneId = 'tone1') {
+  if (!audioCtx) initAudioIfNeeded();
+  if (!audioCtx) return () => {}; // no-op if no audio support
+
+  // Stop any currently active
+  stopActiveRingtone();
+
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0;
+  gain.connect(audioCtx.destination);
+
+  const osc = audioCtx.createOscillator();
+
+  const now = audioCtx.currentTime;
+  let stopTime = now + 10; // default max length 10s unless stopped
+
+  // Choose tone shape and envelope by ringtoneId
+  switch (ringtoneId) {
+    case 'tone2': // bell-like: frequency sweep down
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1200, now);
+      osc.frequency.exponentialRampToValueAtTime(440, now + 1.2);
+      break;
+    case 'tone3': // digital: fast square pulses
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(800, now);
+      break;
+    default: // tone1: simple beep repeat
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, now);
+      break;
+  }
+
+  osc.connect(gain);
+  osc.start(now);
+
+  // Ramp up quickly
+  gain.gain.cancelScheduledValues(now);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.6, now + 0.02);
+
+  activeOscillator = osc;
+  activeGain = gain;
+
+  // rhythmic behavior for tone1 and tone3
+  if (ringtoneId === 'tone1' || ringtoneId === 'tone3') {
+    // create pulsing by scheduling gain changes
+    const pulse = () => {
+      const t = audioCtx.currentTime;
+      gain.gain.cancelScheduledValues(t);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.6, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    };
+    // schedule first few pulses
+    pulse();
+    // set interval using setInterval separately (we'll rely on stopActiveRingtone to clear)
+    activeOscillator._pulseInterval = setInterval(pulse, 450);
+  }
+
+  // Return stopper
+  return function stop() {
+    try {
+      const t = audioCtx.currentTime;
+      if (activeOscillator && activeGain) {
+        if (activeOscillator._pulseInterval) {
+          clearInterval(activeOscillator._pulseInterval);
+          delete activeOscillator._pulseInterval;
+        }
+        activeGain.gain.cancelScheduledValues(t);
+        activeGain.gain.setValueAtTime(activeGain.gain.value, t);
+        activeGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+        activeOscillator.stop(t + 0.17);
+      }
+    } catch (e) { console.warn('Error stopping oscillator', e); }
+    activeOscillator = null;
+    activeGain = null;
+  };
+}
+
+function stopActiveRingtone() {
+  if (!activeOscillator) return;
+  if (activeOscillator._pulseInterval) {
+    clearInterval(activeOscillator._pulseInterval);
+    delete activeOscillator._pulseInterval;
+  }
+  try {
+    const t = audioCtx.currentTime;
+    activeGain.gain.cancelScheduledValues(t);
+    activeGain.gain.setValueAtTime(activeGain.gain.value, t);
+    activeGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    activeOscillator.stop(t + 0.13);
+  } catch(e){/*ignore*/}
+  activeOscillator = null;
+  activeGain = null;
+}
+
+/* ---------------------------
+   Helpers for date/time
+   --------------------------- */
+
+/**
+ * Build a Date object from task's due + time (strings).
+ * If time missing, treat as end of day (23:59).
+ * Returns null if no due date.
+ */
+function taskDueDateTime(task) {
+  if (!task.due) return null;
+  const datePart = task.due; // expected "YYYY-MM-DD"
+  const timePart = task.time ? task.time : '23:59';
+  // Create using local timezone
+  const [y,m,d] = datePart.split('-').map(Number);
+  const [hh,mm] = timePart.split(':').map(Number);
+  return new Date(y, m - 1, d, hh || 0, mm || 0, 0, 0);
+}
+
+/* ---------------------------
+   Persistence & rendering
+   --------------------------- */
+
+function saveTasks() {
+  localStorage.setItem(LS_KEY, JSON.stringify(tasks));
+}
+
+function renderTasks() {
+  taskList.innerHTML = '';
+  const search = (searchInput.value || '').trim().toLowerCase();
+
+  tasks.forEach((task, idx) => {
+    // Filter
+    if (currentFilter === 'active' && task.completed) return;
+    if (currentFilter === 'completed' && !task.completed) return;
+    // Search
+    if (search) {
+      const hay = (task.title + ' ' + (task.category || '')).toLowerCase();
+      if (!hay.includes(search)) return;
+    }
+
+    const li = document.createElement('li');
+    if (task.completed) li.classList.add('completed');
+
+    const top = document.createElement('div');
+    top.className = 'task-top';
+
+    const left = document.createElement('div');
+    left.style.flex = '1';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'title';
+    titleEl.textContent = task.title;
+    left.appendChild(titleEl);
+
+    const metaParts = [];
+    if (task.category) metaParts.push(task.category);
+    if (task.due) metaParts.push(task.due + (task.time ? ' ' + task.time : ''));
+    if (task.ringtone) metaParts.push('ring:' + task.ringtone);
+    if (metaParts.length) {
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = metaParts.join(' | ');
+      left.appendChild(meta);
+    }
+
+    top.appendChild(left);
+
+    const actions = document.createElement('div');
+    actions.className = 'task-actions';
+
+    // Done / Undo button
+    const doneBtn = document.createElement('button');
+    doneBtn.textContent = task.completed ? 'Undo' : 'Done';
+    doneBtn.title = 'Toggle complete';
+    doneBtn.addEventListener('click', () => {
+      tasks[idx].completed = !tasks[idx].completed;
+      saveTasks();
+      renderTasks();
+    });
+    actions.appendChild(doneBtn);
+
+    // Edit button
+    const editBtn = document.createElement('button');
+    editBtn.textContent = 'Edit';
+    editBtn.addEventListener('click', () => startEdit(idx, li));
+    actions.appendChild(editBtn);
+
+    // Delete
+    const delBtn = document.createElement('button');
+    delBtn.textContent = 'Delete';
+    delBtn.addEventListener('click', () => {
+      tasks.splice(idx, 1);
+      saveTasks();
+      renderTasks();
+    });
+    actions.appendChild(delBtn);
+
+    top.appendChild(actions);
+    li.appendChild(top);
+
+    // If alarmed and ringing state is stored, show status
+    if (task.alarmed) {
+      const note = document.createElement('div');
+      note.className = 'meta';
+      note.textContent = 'Alarm triggered';
+      li.appendChild(note);
+    }
+
+    taskList.appendChild(li);
+  });
+}
+
+/* ---------------------------
+   Edit UI
+   --------------------------- */
+
+function startEdit(index, li) {
+  const t = tasks[index];
+  li.innerHTML = '';
+
+  const titleEdit = document.createElement('input');
+  titleEdit.className = 'edit-input';
+  titleEdit.value = t.title;
+
+  const categoryEdit = document.createElement('input');
+  categoryEdit.className = 'edit-input';
+  categoryEdit.value = t.category || '';
+  categoryEdit.placeholder = 'Category (optional)';
+
+  const row = document.createElement('div');
+  row.style.display = 'flex';
+  row.style.gap = '0.5rem';
+  row.style.marginTop = '0.4rem';
+
+  const dateEdit = document.createElement('input');
+  dateEdit.type = 'date';
+  dateEdit.value = t.due || '';
+
+  const timeEdit = document.createElement('input');
+  timeEdit.type = 'time';
+  timeEdit.value = t.time || '';
+
+  row.appendChild(dateEdit);
+  row.appendChild(timeEdit);
+
+  const ringtoneEdit = document.createElement('select');
+  ringtoneEdit.className = 'edit-input';
+  ringtoneEdit.style.marginTop = '0.4rem';
+  ['tone1','tone2','tone3'].forEach(val => {
+    const opt = document.createElement('option'); opt.value = val; opt.textContent = val;
+    ringtoneEdit.appendChild(opt);
+  });
+  ringtoneEdit.value = t.ringtone || 'tone1';
+
+  const actions = document.createElement('div');
+  actions.className = 'task-actions';
+  actions.style.marginTop = '0.5rem';
+
+  const saveBtn = document.createElement('button');
+  saveBtn.textContent = 'Save';
+  saveBtn.addEventListener('click', () => {
+    const newTitle = titleEdit.value.trim();
+    if (!newTitle) return;
+    t.title = newTitle;
+    t.category = categoryEdit.value.trim();
+    t.due = dateEdit.value || '';
+    t.time = timeEdit.value || '';
+    t.ringtone = ringtoneEdit.value || 'tone1';
+    // If you edit time/date, allow alarm to re-trigger if not yet passed
+    if (t.alarmed) {
+      // clear alarmed if new date/time in future
+      const dt = taskDueDateTime(t);
+      if (dt && dt > new Date()) t.alarmed = false;
+    }
+    saveTasks();
+    renderTasks();
+  });
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.textContent = 'Cancel';
+  cancelBtn.addEventListener('click', renderTasks);
+
+  actions.appendChild(saveBtn);
+  actions.appendChild(cancelBtn);
+
+  li.appendChild(titleEdit);
+  li.appendChild(categoryEdit);
+  li.appendChild(row);
+  li.appendChild(ringtoneEdit);
+  li.appendChild(actions);
+}
+
+/* ---------------------------
+   Alarm check & trigger
+   --------------------------- */
+
+let stopCurrentAudio = null;
+
+/**
+ * Trigger the alarm for a specific task index.
+ * Uses WebAudio oscillator ringtones and shows UI controls.
+ */
+function triggerAlarm(idx) {
+  const task = tasks[idx];
+  if (!task) return;
+  if (!audioUnlocked) {
+    // If audio not enabled, simply show alert and mark alarmed to avoid repeat.
+    alert('🔔 Alarm for: ' + task.title + '\n(Enable sound to hear ringtone)');
+    task.alarmed = true;
+    saveTasks();
+    renderTasks();
+    return;
+  }
+
+  // Play ringtone
+  stopActiveRingtone(); // ensure none active
+  stopCurrentAudio = playRingtone(task.ringtone || 'tone1');
+
+  // Update UI
+  currentlyRinging.textContent = '🔔 ' + task.title;
+  alarmControls.style.display = 'flex';
+
+  // Mark alarmed to prevent repeated triggers
+  task.alarmed = true;
+  saveTasks();
+  renderTasks();
+}
+
+/**
+ * Check all tasks for due time. We create Date objects to compare now >= due-date-time.
+ * This function runs often (every second).
+ */
+function checkAlarms() {
+  const now = new Date();
+  tasks.forEach((t, idx) => {
+    if (t.completed) return;
+    if (t.alarmed) return;
+    const dueDT = taskDueDateTime(t);
+    if (!dueDT) return;
+    // Only trigger if now is equal or after the scheduled date/time
+    if (now >= dueDT) {
+      triggerAlarm(idx);
+    }
+  });
+}
+
+/* ---------------------------
+   Interaction wiring
+   --------------------------- */
+
+// Enable sound button & unlock audio when clicking anywhere
+function unlockAudioOnUserGesture() {
+  // Must be called from user gesture
+  initAudioIfNeeded();
+  // quick resume and small silent play to satisfy autoplay policies
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(()=>{});
+  }
+  // create tiny silent buffer to prime audio (some browsers need audio to be played)
+  try {
+    const buffer = audioCtx.createBuffer(1,1,audioCtx.sampleRate);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(audioCtx.destination);
+    src.start(0);
+  } catch(e){/*ignore*/}
+  audioUnlocked = true;
+  soundRow.style.display = 'none';
+}
+
+// attach enable sound button
+enableSoundBtn.addEventListener('click', (e) => {
+  unlockAudioOnUserGesture();
+});
+// also clicking the entire row
+soundRow.addEventListener('click', (e) => {
+  unlockAudioOnUserGesture();
+});
+soundRow.addEventListener('keyup', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') unlockAudioOnUserGesture();
+});
+
+// add now helper: set due/time inputs to now and submit
+addNowBtn.addEventListener('click', () => {
+  const now = new Date();
+  // format YYYY-MM-DD and HH:MM
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth()+1).padStart(2,'0');
+  const dd = String(now.getDate()).padStart(2,'0');
+  const hh = String(now.getHours()).padStart(2,'0');
+  const min = String(now.getMinutes()).padStart(2,'0');
+  dueInput.value = `${yyyy}-${mm}-${dd}`;
+  timeInput.value = `${hh}:${min}`;
+  // submit form programmatically
+  form.requestSubmit();
+});
+
+// form submit (add task)
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const title = titleInput.value.trim();
+  if (!title) return;
+  const newTask = {
+    title,
+    category: categoryInput.value.trim() || '',
+    due: dueInput.value || '',
+    time: timeInput.value || '',
+    ringtone: ringtoneSelect.value || 'tone1',
+    completed: false,
+    // keep alarmed false initially so it can trigger
+    alarmed: false
+  };
+  tasks.push(newTask);
+  saveTasks();
+  // reset form but keep sound/settings
+  form.reset();
+  renderTasks();
+});
+
+// filters
+filters.forEach(btn => {
+  btn.addEventListener('click', () => {
+    filters.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentFilter = btn.dataset.filter;
+    renderTasks();
+  });
+});
+
+// search
+searchInput.addEventListener('input', renderTasks);
+
+// clear completed
+clearCompletedBtn.addEventListener('click', () => {
+  tasks = tasks.filter(t => !t.completed);
+  saveTasks();
+  renderTasks();
+});
+
+// stop alarm button
+stopAlarmBtn.addEventListener('click', () => {
+  if (typeof stopCurrentAudio === 'function') stopCurrentAudio();
+  stopActiveRingtone();
+  alarmControls.style.display = 'none';
+  currentlyRinging.textContent = '';
+});
+
+/* ---------------------------
+   Page init
+   --------------------------- */
+
+// Render existing tasks
+renderTasks();
+
+// Start the alarm checker (every 1 second)
+setInterval(checkAlarms, 1000);
+
+// Make sure we attempt to prime audio on any first click anywhere (user gesture)
+document.addEventListener('click', function oneTimePrime() {
+  if (!audioUnlocked) {
+    initAudioIfNeeded();
+  }
+  // we only need this once
+  document.removeEventListener('click', oneTimePrime);
+}, { once: true });
+
+// Expose ability to stop any lingering audio when closing/unloading
+window.addEventListener('beforeunload', () => {
+  stopActiveRingtone();
+});
+</script>
+</body>
+</html>
